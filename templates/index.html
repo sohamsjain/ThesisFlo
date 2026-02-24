@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}ThesisFlo — Build a public investment track record{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <h1>Build a public investment track record.</h1>
+    <p>Structured investment theses. Measured outcomes. Permanent research history.</p>
+</div>
+
+<div class="section">
+    <div class="section-heading">Analysts</div>
+    <div class="analyst-grid">
+        {% for item in analyst_data %}
+        <a href="{{ url_for('analyst_profile', id=item.analyst.id) }}" class="analyst-card" style="border-bottom: none;">
+            <h3>{{ item.analyst.name }}</h3>
+            <div class="sector">{{ item.analyst.sector_focus or 'General' }}</div>
+            <div class="stats">
+                <div>
+                    <span class="label">Avg Return</span>
+                    <span class="stat-value {% if item.stats.avg_return >= 0 %}text-positive{% else %}text-negative{% endif %}">
+                        {{ '%+.1f'|format(item.stats.avg_return) }}%
+                    </span>
+                </div>
+                <div>
+                    <span class="label">Win Rate</span>
+                    <span class="stat-value">{{ item.stats.win_rate }}%</span>
+                </div>
+                <div>
+                    <span class="label">Theses</span>
+                    <span class="stat-value">{{ item.stats.total }}</span>
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+{% if recent_theses %}
+<div class="section">
+    <div class="section-heading">Recent Publications</div>
+    <ul class="thesis-list">
+        {% for thesis in recent_theses %}
+        <li class="thesis-item">
+            <div class="thesis-item-header">
+                <h3><a href="{{ url_for('thesis_detail', id=thesis.id) }}">{{ thesis.title }}</a></h3>
+                <span class="meta">
+                    <span class="badge badge--{{ thesis.position_type|lower }}">{{ thesis.position_type }}</span>
+                    <span class="badge badge--{{ thesis.status|lower }}">{{ thesis.status }}</span>
+                </span>
+            </div>
+            <div class="meta">
+                {{ thesis.company.ticker }} &middot;
+                <a href="{{ url_for('analyst_profile', id=thesis.analyst.id) }}">{{ thesis.analyst.name }}</a> &middot;
+                {{ thesis.created_at.strftime('%d %b %Y') }}
+            </div>
+            <p class="summary">{{ thesis.thesis_summary[:200] }}{% if thesis.thesis_summary|length > 200 %}&hellip;{% endif %}</p>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endblock %}

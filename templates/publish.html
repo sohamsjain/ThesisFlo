@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Record Thesis — ThesisFlo{% endblock %}
+
+{% block content %}
+<div class="section">
+    <h1>Record Thesis</h1>
+    <p class="text-secondary">Publish a structured investment thesis into your permanent research record.</p>
+</div>
+
+<form method="POST" action="{{ url_for('publish_thesis') }}" id="publishForm">
+    <div class="form-group">
+        <label for="analyst_id">Analyst</label>
+        <select name="analyst_id" id="analyst_id" required>
+            <option value="">Select analyst</option>
+            {% for analyst in analysts %}
+            <option value="{{ analyst.id }}" {% if selected_analyst_id == analyst.id %}selected{% endif %}>
+                {{ analyst.name }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="form-row">
+        <div class="form-group">
+            <label for="ticker">Company Ticker</label>
+            <input type="text" name="ticker" id="ticker" placeholder="e.g. AAPL" required
+                   style="text-transform: uppercase;">
+            <div class="form-hint" id="tickerHint"></div>
+        </div>
+        <div class="form-group">
+            <label for="position_type">Position</label>
+            <select name="position_type" id="position_type" required>
+                <option value="LONG">LONG</option>
+                <option value="SHORT">SHORT</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="title">Title</label>
+        <input type="text" name="title" id="title" required
+               placeholder="A concise description of the investment thesis">
+    </div>
+
+    <div class="form-group">
+        <label for="thesis_summary">Thesis Summary</label>
+        <textarea name="thesis_summary" id="thesis_summary" required
+                  placeholder="The core investment thesis — what you believe and why."></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="key_drivers">Key Drivers</label>
+        <textarea name="key_drivers" id="key_drivers" required
+                  placeholder="The primary factors supporting this thesis."></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="risks">Risks</label>
+        <textarea name="risks" id="risks" required
+                  placeholder="Primary risks to this thesis."></textarea>
+    </div>
+
+    <div class="form-row">
+        <div class="form-group">
+            <label for="entry_price">Entry Price ($)</label>
+            <input type="number" name="entry_price" id="entry_price" step="0.01" required readonly>
+            <div class="form-hint">Auto-filled from current market price.</div>
+        </div>
+        <div class="form-group">
+            <label for="target_price">Target Price ($) <span class="text-muted">— optional</span></label>
+            <input type="number" name="target_price" id="target_price" step="0.01">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="horizon_months">Time Horizon (months)</label>
+        <select name="horizon_months" id="horizon_months" required>
+            <option value="3">3 months</option>
+            <option value="6">6 months</option>
+            <option value="12" selected>12 months</option>
+            <option value="18">18 months</option>
+            <option value="24">24 months</option>
+            <option value="36">36 months</option>
+        </select>
+    </div>
+
+    <div class="mt-xl">
+        <button type="submit" class="btn">Record Thesis</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function() {
+        var tickerInput = document.getElementById('ticker');
+        var priceInput = document.getElementById('entry_price');
+        var tickerHint = document.getElementById('tickerHint');
+        var debounceTimer;
+
+        tickerInput.addEventListener('input', function() {
+            clearTimeout(debounceTimer);
+            var ticker = tickerInput.value.trim().toUpperCase();
+            if (ticker.length < 1) {
+                priceInput.value = '';
+                tickerHint.textContent = '';
+                return;
+            }
+            debounceTimer = setTimeout(function() {
+                fetch('/api/price/' + encodeURIComponent(ticker))
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        priceInput.value = data.price;
+                        tickerHint.textContent = data.ticker + ' — $' + data.price;
+                    })
+                    .catch(function() {
+                        tickerHint.textContent = '';
+                    });
+            }, 400);
+        });
+    })();
+</script>
+{% endblock %}

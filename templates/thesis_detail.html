@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ thesis.title }} — ThesisFlo{% endblock %}
+
+{% block content %}
+<div class="thesis-header">
+    <div class="company-line">
+        <span class="badge badge--{{ thesis.position_type|lower }}">{{ thesis.position_type }}</span>
+        {{ thesis.company.ticker }} &middot; {{ thesis.company.name }}
+        {% if thesis.company.sector %} &middot; {{ thesis.company.sector }}{% endif %}
+    </div>
+    <h1>{{ thesis.title }}</h1>
+    <div class="meta">
+        Published {{ thesis.created_at.strftime('%d %B %Y') }} by
+        <a href="{{ url_for('analyst_profile', id=thesis.analyst.id) }}">{{ thesis.analyst.name }}</a>
+        &middot;
+        <span class="badge badge--{{ thesis.status|lower }}">{{ thesis.status }}</span>
+        {% if thesis.status == 'CLOSED' and thesis.closed_at %}
+        &middot; Closed {{ thesis.closed_at.strftime('%d %B %Y') }}
+        {% endif %}
+    </div>
+
+    <div class="thesis-meta-grid mt-lg">
+        <div class="thesis-meta-item">
+            <span class="label">Entry Price</span>
+            <span class="value mono">${{ '%.2f'|format(thesis.entry_price) }}</span>
+        </div>
+        <div class="thesis-meta-item">
+            <span class="label">Current Price</span>
+            <span class="value mono">${{ '%.2f'|format(perf.current_price) }}</span>
+        </div>
+        <div class="thesis-meta-item">
+            <span class="label">Return</span>
+            <span class="value mono {% if perf.return_pct >= 0 %}text-positive{% else %}text-negative{% endif %}">
+                {{ '%+.2f'|format(perf.return_pct) }}%
+            </span>
+        </div>
+        <div class="thesis-meta-item">
+            <span class="label">{{ thesis.benchmark }}</span>
+            <span class="value mono">{{ '%+.2f'|format(perf.benchmark_return) }}%</span>
+        </div>
+        {% if thesis.target_price %}
+        <div class="thesis-meta-item">
+            <span class="label">Target Price</span>
+            <span class="value mono">${{ '%.2f'|format(thesis.target_price) }}</span>
+        </div>
+        {% endif %}
+        <div class="thesis-meta-item">
+            <span class="label">Horizon</span>
+            <span class="value">{{ thesis.horizon_months }} months</span>
+        </div>
+    </div>
+</div>
+
+<div class="thesis-body">
+    <h2>Thesis Summary</h2>
+    <div class="content">{{ thesis.thesis_summary }}</div>
+
+    <h2>Key Drivers</h2>
+    <div class="content">{{ thesis.key_drivers }}</div>
+
+    <h2>Risks</h2>
+    <div class="content">{{ thesis.risks }}</div>
+</div>
+
+<div class="section">
+    <div class="section-heading">Performance</div>
+    <div class="chart-container">
+        <canvas id="priceChart"></canvas>
+    </div>
+</div>
+
+<div class="section">
+    <div class="action-bar">
+        <div class="section-heading" style="border-bottom: none; margin-bottom: 0; padding-bottom: 0;">Updates</div>
+        {% if thesis.status == 'ACTIVE' %}
+        <a href="{{ url_for('update_form', id=thesis.id) }}" class="btn btn--small btn--secondary">Add Update</a>
+        {% endif %}
+    </div>
+
+    {% if thesis.updates %}
+    <div class="updates-timeline">
+        {% for update in thesis.updates|reverse %}
+        <div class="update-entry">
+            <div class="update-date">{{ update.created_at.strftime('%d %B %Y, %H:%M UTC') }}</div>
+            <div class="update-text">{{ update.update_text }}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-muted">No updates recorded.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var data = {{ chart_data|safe }};
+        if (data.length > 0) {
+            drawPriceChart('priceChart', data, {{ thesis.entry_price }});
+        }
+    });
+</script>
+{% endblock %}
