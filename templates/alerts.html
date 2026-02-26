@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Alerts — ThesisFlo{% endblock %}
+
+{% block content %}
+<div class="section">
+    <h1>Unresolved Alerts</h1>
+    <p class="text-secondary">Positions that have dropped past your threshold. Review your original reasoning.</p>
+</div>
+
+{% if alerts %}
+<div class="alert-list">
+    {% for alert in alerts %}
+    <a href="{{ url_for('alert_detail', id=alert.id) }}" class="alert-card">
+        <div class="alert-card-header">
+            <span class="alert-ticker">{{ alert.thesis.company.ticker }}</span>
+            <span class="alert-drop mono text-negative">&darr; {{ '%.1f'|format(alert.drop_pct) }}%</span>
+        </div>
+        <div class="alert-card-body">
+            <div class="alert-price mono">${{ '%.2f'|format(alert.trigger_price) }}</div>
+            <div class="alert-hint">from ${{ '%.2f'|format(alert.thesis.entry_price) }} entry</div>
+        </div>
+        <div class="alert-card-footer text-muted">
+            {{ alert.triggered_at.strftime('%d %b %Y') }} &middot; Review your thesis
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<p class="text-muted text-center mt-xl">No unresolved alerts. Your positions are within tolerance.</p>
+{% endif %}
+{% endblock %}

@@ -30,10 +30,9 @@ def update_prices():
             else:
                 current_price = latest.price
 
-            # Random walk with slight drift
-            # Daily volatility ~1.5%, slight upward bias for LONG, downward for SHORT
-            drift = 0.0003 if thesis.position_type == 'LONG' else -0.0003
-            daily_return = random.gauss(drift, 0.015)
+            # Random walk with slight upward drift
+            # Daily volatility ~1.5%
+            daily_return = random.gauss(0.0003, 0.015)
             new_price = round(current_price * (1 + daily_return), 2)
             new_price = max(new_price, 0.01)
 

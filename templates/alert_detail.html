@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Alert — {{ thesis.company.ticker }} — ThesisFlo{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="label">Conviction Check</div>
+    <h1>{{ thesis.company.ticker }} is down {{ '%.1f'|format(alert.drop_pct) }}%</h1>
+    <p class="text-secondary">
+        Entry ${{ '%.2f'|format(thesis.entry_price) }} &rarr;
+        ${{ '%.2f'|format(alert.trigger_price) }}
+        &middot; Alert triggered {{ alert.triggered_at.strftime('%d %b %Y') }}
+    </p>
+</div>
+
+<div class="intervention-block">
+    <div class="intervention-section">
+        <h3>Why you bought this</h3>
+        <div class="intervention-text">{{ thesis.why_buying }}</div>
+    </div>
+
+    <div class="intervention-section">
+        <h3>What you said would change your mind</h3>
+        <div class="intervention-text">{{ thesis.what_would_change_mind }}</div>
+    </div>
+</div>
+
+{% if thesis.conviction_logs %}
+<div class="section mt-xl">
+    <div class="section-heading">Past Conviction Checks</div>
+    {% for log in thesis.conviction_logs %}
+    <div class="conviction-entry conviction-entry--{{ log.log_type }}">
+        <div class="conviction-entry-header">
+            <span class="conviction-badge conviction-badge--{{ log.log_type }}">
+                {% if log.log_type == 'reaffirmation' %}Still believed{% else %}Conviction changed{% endif %}
+            </span>
+            <span class="text-muted mono">{{ log.created_at.strftime('%d %b %Y') }}</span>
+        </div>
+        <div class="conviction-entry-note">{{ log.note }}</div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if not alert.resolved %}
+<div class="section mt-xl">
+    <div class="section-heading">Your Decision</div>
+
+    <div class="resolve-actions">
+        <form method="POST" action="{{ url_for('resolve_thesis', id=thesis.id) }}" class="resolve-form">
+            <input type="hidden" name="action" value="reaffirm">
+            <div class="form-group">
+                <label for="reaffirm_note">Optional note</label>
+                <textarea name="note" id="reaffirm_note" rows="3"
+                    placeholder="Why do you still believe? (optional)"></textarea>
+            </div>
+            <button type="submit" class="btn btn--reaffirm">Still Believe This</button>
+        </form>
+
+        <div class="resolve-divider">
+            <span class="text-muted">or</span>
+        </div>
+
+        <form method="POST" action="{{ url_for('resolve_thesis', id=thesis.id) }}" class="resolve-form">
+            <input type="hidden" name="action" value="changed">
+            <div class="form-group">
+                <label for="changed_note">What changed?</label>
+                <textarea name="note" id="changed_note" rows="3"
+                    placeholder="Briefly, what changed your conviction?"></textarea>
+            </div>
+            <button type="submit" class="btn btn--changed">Conviction Has Changed</button>
+        </form>
+    </div>
+</div>
+{% else %}
+<div class="section mt-xl text-center">
+    <p class="text-muted">This alert has been resolved.</p>
+    <a href="{{ url_for('thesis_detail', id=thesis.id) }}" class="btn btn--secondary btn--small mt-lg">View Thesis</a>
+</div>
+{% endif %}
+{% endblock %}

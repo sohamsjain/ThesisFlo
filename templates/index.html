@@ -1,62 +1,66 @@
 {% extends "base.html" %}
-{% block title %}ThesisFlo — Build a public investment track record{% endblock %}
+{% block title %}ThesisFlo — Conviction Journal{% endblock %}
 
 {% block content %}
 <div class="hero">
-    <h1>Build a public investment track record.</h1>
-    <p>Structured investment theses. Measured outcomes. Permanent research history.</p>
+    <h1>Your conviction journal.</h1>
+    <p>Record why you buy. Get reminded when prices drop. Never lose your reasoning.</p>
 </div>
 
+{% if alerts %}
 <div class="section">
-    <div class="section-heading">Analysts</div>
-    <div class="analyst-grid">
-        {% for item in analyst_data %}
-        <a href="{{ url_for('analyst_profile', id=item.analyst.id) }}" class="analyst-card" style="border-bottom: none;">
-            <h3>{{ item.analyst.name }}</h3>
-            <div class="sector">{{ item.analyst.sector_focus or 'General' }}</div>
-            <div class="stats">
-                <div>
-                    <span class="label">Avg Return</span>
-                    <span class="stat-value {% if item.stats.avg_return >= 0 %}text-positive{% else %}text-negative{% endif %}">
-                        {{ '%+.1f'|format(item.stats.avg_return) }}%
-                    </span>
-                </div>
-                <div>
-                    <span class="label">Win Rate</span>
-                    <span class="stat-value">{{ item.stats.win_rate }}%</span>
-                </div>
-                <div>
-                    <span class="label">Theses</span>
-                    <span class="stat-value">{{ item.stats.total }}</span>
-                </div>
+    <div class="section-heading">Alerts &mdash; Needs Your Attention</div>
+    <div class="alert-list">
+        {% for alert in alerts %}
+        <a href="{{ url_for('alert_detail', id=alert.id) }}" class="alert-card">
+            <div class="alert-card-header">
+                <span class="alert-ticker">{{ alert.thesis.company.ticker }}</span>
+                <span class="alert-drop mono text-negative">&darr; {{ '%.1f'|format(alert.drop_pct) }}%</span>
+            </div>
+            <div class="alert-card-body">
+                <div class="alert-price mono">${{ '%.2f'|format(alert.trigger_price) }}</div>
+                <div class="alert-hint">from ${{ '%.2f'|format(alert.thesis.entry_price) }} entry</div>
+            </div>
+            <div class="alert-card-footer text-muted">
+                {{ alert.triggered_at.strftime('%d %b %Y') }} &middot; Review your thesis
             </div>
         </a>
         {% endfor %}
     </div>
 </div>
+{% endif %}
 
-{% if recent_theses %}
+{% if thesis_data %}
 <div class="section">
-    <div class="section-heading">Recent Publications</div>
+    <div class="section-heading">Active Positions</div>
     <ul class="thesis-list">
-        {% for thesis in recent_theses %}
+        {% for item in thesis_data %}
         <li class="thesis-item">
             <div class="thesis-item-header">
-                <h3><a href="{{ url_for('thesis_detail', id=thesis.id) }}">{{ thesis.title }}</a></h3>
+                <h3>
+                    <a href="{{ url_for('thesis_detail', id=item.thesis.id) }}">
+                        {{ item.thesis.company.ticker }}
+                    </a>
+                </h3>
                 <span class="meta">
-                    <span class="badge badge--{{ thesis.position_type|lower }}">{{ thesis.position_type }}</span>
-                    <span class="badge badge--{{ thesis.status|lower }}">{{ thesis.status }}</span>
+                    <span class="mono {% if item.perf.return_pct >= 0 %}text-positive{% else %}text-negative{% endif %}">
+                        {{ '%+.1f'|format(item.perf.return_pct) }}%
+                    </span>
                 </span>
             </div>
+            <p class="summary">{{ item.thesis.why_buying[:150] }}{% if item.thesis.why_buying|length > 150 %}&hellip;{% endif %}</p>
             <div class="meta">
-                {{ thesis.company.ticker }} &middot;
-                <a href="{{ url_for('analyst_profile', id=thesis.analyst.id) }}">{{ thesis.analyst.name }}</a> &middot;
-                {{ thesis.created_at.strftime('%d %b %Y') }}
+                ${{ '%.2f'|format(item.thesis.entry_price) }} &rarr; ${{ '%.2f'|format(item.perf.current_price) }}
+                &middot; {{ item.thesis.created_at.strftime('%d %b %Y') }}
+                &middot; {{ item.thesis.horizon_months }}mo horizon
             </div>
-            <p class="summary">{{ thesis.thesis_summary[:200] }}{% if thesis.thesis_summary|length > 200 %}&hellip;{% endif %}</p>
         </li>
         {% endfor %}
     </ul>
+</div>
+{% else %}
+<div class="section text-center">
+    <p class="text-muted mt-xl">No active theses yet. <a href="{{ url_for('journal_entry_form') }}">Record your first thesis.</a></p>
 </div>
 {% endif %}
 {% endblock %}

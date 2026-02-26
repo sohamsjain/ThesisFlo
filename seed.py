@@ -1,13 +1,13 @@
 """
 ThesisFlo — Seed Data
-Creates analysts, companies, theses, updates, and price snapshots
-to make the platform feel alive immediately.
+Creates companies, theses, conviction logs, alerts, and price snapshots
+for a single retail investor's conviction journal.
 """
 
 import random
 from datetime import datetime, timedelta, timezone
 from app import app, db
-from models import User, Company, Thesis, ThesisUpdate, PriceSnapshot
+from models import Company, Thesis, ConvictionLog, Alert, PriceSnapshot
 
 
 def seed():
@@ -16,52 +16,14 @@ def seed():
         db.create_all()
 
         # ---------------------------------------------------------------
-        # Analysts
-        # ---------------------------------------------------------------
-        elena = User(
-            name='Elena Vasquez',
-            email='elena.vasquez@thesisflo.com',
-            bio='Equity research professional focused on semiconductor and enterprise '
-                'software companies. Previously covered technology names at Meridian '
-                'Capital for six years. Concentrated approach with emphasis on secular '
-                'growth drivers and competitive positioning.',
-            sector_focus='Technology',
-            created_at=datetime(2025, 3, 15, tzinfo=timezone.utc),
-        )
-        james = User(
-            name='James Whitfield',
-            email='james.whitfield@thesisflo.com',
-            bio='Macro strategist and fundamental analyst covering energy, industrials, '
-                'and financials. Background in commodity research at Hargrove Partners. '
-                'Focuses on capital allocation, cycle positioning, and structural shifts '
-                'in traditional industries.',
-            sector_focus='Energy & Industrials',
-            created_at=datetime(2025, 4, 2, tzinfo=timezone.utc),
-        )
-        priya = User(
-            name='Priya Ramanathan',
-            email='priya.ramanathan@thesisflo.com',
-            bio='Healthcare and life sciences analyst with a background in biotech equity '
-                'research. Specializes in large-cap pharma pipeline analysis and regulatory '
-                'catalyst assessment. Former associate at Stonebridge Health Advisors.',
-            sector_focus='Healthcare & Life Sciences',
-            created_at=datetime(2025, 5, 10, tzinfo=timezone.utc),
-        )
-        db.session.add_all([elena, james, priya])
-        db.session.flush()
-
-        # ---------------------------------------------------------------
         # Companies
         # ---------------------------------------------------------------
         companies_data = [
             ('NVDA', 'NVIDIA Corporation', 'Technology'),
             ('AAPL', 'Apple Inc.', 'Technology'),
             ('XOM', 'Exxon Mobil Corporation', 'Energy'),
-            ('LLY', 'Eli Lilly and Company', 'Healthcare'),
             ('TSLA', 'Tesla, Inc.', 'Consumer Discretionary'),
-            ('JPM', 'JPMorgan Chase & Co.', 'Financials'),
             ('AMZN', 'Amazon.com, Inc.', 'Technology'),
-            ('PFE', 'Pfizer Inc.', 'Healthcare'),
         ]
         companies = {}
         for ticker, name, sector in companies_data:
@@ -70,288 +32,154 @@ def seed():
             db.session.flush()
             companies[ticker] = c
 
-        # ---------------------------------------------------------------
-        # Theses
-        # ---------------------------------------------------------------
         now = datetime.now(timezone.utc)
 
-        # Thesis 1: Elena — NVDA LONG (ACTIVE)
+        # ---------------------------------------------------------------
+        # Thesis 1: NVDA — ACTIVE, price is UP (no alert)
+        # ---------------------------------------------------------------
         t1 = Thesis(
-            user_id=elena.id,
             company_id=companies['NVDA'].id,
-            position_type='LONG',
-            title='NVIDIA: Data Center Demand Inflection Remains Underappreciated',
-            thesis_summary=(
-                'NVIDIA is positioned at the center of the AI infrastructure buildout, '
-                'with data center revenue likely to sustain above-consensus growth through '
-                '2026. The market is underpricing the durability of the upgrade cycle as '
-                'enterprise adoption of accelerated computing moves from experimentation '
-                'to production deployment. Gross margins should remain structurally '
-                'elevated as the software ecosystem deepens competitive moats.'
+            why_buying=(
+                'AI infrastructure spending is accelerating and NVIDIA owns the '
+                'dominant GPU platform. Data center revenue is growing faster than '
+                'the street expects.'
             ),
-            key_drivers=(
-                '1. Data center revenue growth driven by hyperscaler capex expansion\n'
-                '2. Enterprise AI adoption moving from pilot to production workloads\n'
-                '3. Networking revenue (Spectrum-X, InfiniBand) adding incremental growth vectors\n'
-                '4. CUDA ecosystem creating significant switching costs\n'
-                '5. Gross margin resilience from mix shift toward higher-value systems'
-            ),
-            risks=(
-                '1. Customer concentration risk with top hyperscalers\n'
-                '2. Potential slowdown in AI capex if ROI expectations disappoint\n'
-                '3. Custom silicon efforts (TPU, Trainium) gaining traction\n'
-                '4. Export restrictions reducing addressable market in China\n'
-                '5. Valuation premium leaves limited margin of safety'
+            what_would_change_mind=(
+                'If hyperscaler capex guidance starts declining or if custom silicon '
+                '(TPU, Trainium) takes meaningful share from CUDA ecosystem.'
             ),
             entry_price=875.30,
             target_price=1100.00,
             horizon_months=12,
+            alert_threshold_pct=10.0,
             status='ACTIVE',
             created_at=now - timedelta(days=45),
         )
 
-        # Thesis 2: Elena — TSLA SHORT (ACTIVE)
+        # ---------------------------------------------------------------
+        # Thesis 2: TSLA — ACTIVE, price has DROPPED past threshold (alert)
+        # ---------------------------------------------------------------
         t2 = Thesis(
-            user_id=elena.id,
             company_id=companies['TSLA'].id,
-            position_type='SHORT',
-            title='Tesla: Margin Compression and Competitive Headwinds Warrant Caution',
-            thesis_summary=(
-                'Tesla faces accelerating margin pressure as pricing discipline erodes '
-                'in a market with expanding EV competition. The automotive business is '
-                'entering a commoditization phase while the premium valuation reflects '
-                'optionality in energy storage and autonomy that remains unproven at '
-                'scale. Near-term earnings revisions are likely negative.'
+            why_buying=(
+                'Energy storage business is inflecting and robotaxi optionality is '
+                'underpriced. The market is too focused on auto margins and missing '
+                'the platform shift.'
             ),
-            key_drivers=(
-                '1. Automotive gross margins declining as pricing cuts persist\n'
-                '2. Chinese EV competitors (BYD, NIO) gaining share in key markets\n'
-                '3. FSD revenue recognition uncertain without regulatory approval\n'
-                '4. Inventory days increasing, suggesting demand softening\n'
-                '5. Energy storage growth insufficient to offset auto margin erosion'
-            ),
-            risks=(
-                '1. FSD regulatory breakthrough could re-rate the stock significantly\n'
-                '2. Robotaxi announcement creating speculative enthusiasm\n'
-                '3. Energy storage segment exceeding growth expectations\n'
-                '4. Short squeeze risk given high short interest and retail following\n'
-                '5. Cost reductions from next-generation vehicle platform'
+            what_would_change_mind=(
+                'If FSD regulatory approval keeps getting delayed beyond 2026, or if '
+                'energy storage margins disappoint on the next two earnings calls.'
             ),
             entry_price=175.22,
-            target_price=120.00,
-            horizon_months=6,
-            status='ACTIVE',
-            created_at=now - timedelta(days=30),
-        )
-
-        # Thesis 3: James — XOM LONG (ACTIVE)
-        t3 = Thesis(
-            user_id=james.id,
-            company_id=companies['XOM'].id,
-            position_type='LONG',
-            title='Exxon Mobil: Capital Discipline and Permian Basin Execution',
-            thesis_summary=(
-                'Exxon Mobil offers compelling value as the company executes on capital '
-                'discipline while expanding low-cost Permian Basin production. The Pioneer '
-                'acquisition adds scale advantages, and the structural underinvestment in '
-                'global upstream capacity supports a favorable medium-term price environment. '
-                'Free cash flow yield remains attractive relative to the market.'
-            ),
-            key_drivers=(
-                '1. Permian Basin production growth at industry-leading unit costs\n'
-                '2. Pioneer Natural Resources integration adding scale and inventory depth\n'
-                '3. Global upstream underinvestment supporting commodity prices\n'
-                '4. Shareholder return program (dividends + buybacks) well-covered by FCF\n'
-                '5. Downstream and chemical segments providing earnings diversification'
-            ),
-            risks=(
-                '1. Commodity price decline on global recession\n'
-                '2. Regulatory pressure on fossil fuel investment and carbon intensity\n'
-                '3. Pioneer integration execution risk and potential write-downs\n'
-                '4. OPEC+ production decisions creating supply volatility\n'
-                '5. Long-term demand destruction from energy transition'
-            ),
-            entry_price=104.57,
-            target_price=125.00,
+            target_price=230.00,
             horizon_months=12,
+            alert_threshold_pct=10.0,
             status='ACTIVE',
             created_at=now - timedelta(days=60),
         )
 
-        # Thesis 4: James — JPM LONG (CLOSED)
-        t4 = Thesis(
-            user_id=james.id,
-            company_id=companies['JPM'].id,
-            position_type='LONG',
-            title='JPMorgan Chase: Net Interest Income Upside in Higher-Rate Environment',
-            thesis_summary=(
-                'JPMorgan Chase was well-positioned to benefit from a higher-for-longer '
-                'rate environment, with net interest income exceeding street estimates. '
-                'Strong credit quality and market share gains in investment banking and '
-                'wealth management supported the thesis through completion.'
+        # ---------------------------------------------------------------
+        # Thesis 3: AAPL — ACTIVE, price has DROPPED past threshold (alert)
+        # ---------------------------------------------------------------
+        t3 = Thesis(
+            company_id=companies['AAPL'].id,
+            why_buying=(
+                'Services revenue is compounding at 15%+ and the installed base is '
+                'at all-time highs. iPhone upgrade cycle should accelerate with '
+                'on-device AI features.'
             ),
-            key_drivers=(
-                '1. Net interest income benefiting from higher rate environment\n'
-                '2. Credit quality remaining benign despite macro uncertainty\n'
-                '3. Investment banking pipeline recovery as capital markets reopen\n'
-                '4. Wealth management AUM growth from market appreciation and net flows\n'
-                '5. Operational efficiency from technology investment'
+            what_would_change_mind=(
+                'If services growth decelerates below 10% for two consecutive quarters '
+                'or if China iPhone demand deteriorates further.'
             ),
-            risks=(
-                '1. Credit cycle deterioration in commercial real estate\n'
-                '2. Regulatory capital requirements reducing return on equity\n'
-                '3. Rate cuts compressing net interest margins\n'
-                '4. Litigation and regulatory costs\n'
-                '5. Fintech competition in consumer banking'
-            ),
-            entry_price=172.80,
-            target_price=200.00,
+            entry_price=189.84,
+            target_price=220.00,
             horizon_months=9,
-            status='CLOSED',
-            created_at=now - timedelta(days=180),
-            closed_at=now - timedelta(days=20),
-        )
-
-        # Thesis 5: Priya — LLY LONG (ACTIVE)
-        t5 = Thesis(
-            user_id=priya.id,
-            company_id=companies['LLY'].id,
-            position_type='LONG',
-            title='Eli Lilly: GLP-1 Franchise Creates Multi-Year Revenue Inflection',
-            thesis_summary=(
-                'Eli Lilly\'s GLP-1 portfolio (Mounjaro/Zepbound) represents a generational '
-                'commercial opportunity in obesity and diabetes. Supply constraints are '
-                'being resolved through manufacturing expansion, and the addressable '
-                'market continues to expand as clinical data supports broader indications. '
-                'The pipeline beyond GLP-1 adds further optionality.'
-            ),
-            key_drivers=(
-                '1. Mounjaro/Zepbound demand significantly exceeding supply capacity\n'
-                '2. Manufacturing expansion investments de-risking supply timeline\n'
-                '3. Additional indications (NASH, cardiovascular) expanding TAM\n'
-                '4. Favorable competitive positioning vs. semaglutide on efficacy data\n'
-                '5. Pipeline diversification (Alzheimer\'s, immunology) providing optionality'
-            ),
-            risks=(
-                '1. Manufacturing scale-up delays extending supply constraints\n'
-                '2. Payer pushback on pricing for obesity indication\n'
-                '3. Safety signal emergence from post-marketing surveillance\n'
-                '4. Competitive entrants reducing pricing power over time\n'
-                '5. Valuation already reflects substantial commercial success'
-            ),
-            entry_price=782.10,
-            target_price=950.00,
-            horizon_months=18,
+            alert_threshold_pct=8.0,
             status='ACTIVE',
-            created_at=now - timedelta(days=75),
+            created_at=now - timedelta(days=40),
         )
 
-        # Thesis 6: Priya — PFE SHORT (CLOSED)
-        t6 = Thesis(
-            user_id=priya.id,
-            company_id=companies['PFE'].id,
-            position_type='SHORT',
-            title='Pfizer: Post-COVID Revenue Cliff and Pipeline Uncertainty',
-            thesis_summary=(
-                'Pfizer faced a severe revenue cliff as COVID-related product demand '
-                'normalized. The acquisition-heavy strategy to fill the revenue gap '
-                'carried integration risk, and the base business growth was insufficient '
-                'to offset the decline. The thesis played out as earnings estimates '
-                'were revised downward through the holding period.'
+        # ---------------------------------------------------------------
+        # Thesis 4: XOM — CLOSED via conviction_changed
+        # ---------------------------------------------------------------
+        t4 = Thesis(
+            company_id=companies['XOM'].id,
+            why_buying=(
+                'Capital discipline and Permian Basin production growth. Free cash '
+                'flow yield is attractive and the Pioneer acquisition adds scale.'
             ),
-            key_drivers=(
-                '1. COVID vaccine and Paxlovid revenue declining faster than expected\n'
-                '2. Seagen acquisition integration complexity and dilution risk\n'
-                '3. Pipeline readouts providing mixed results\n'
-                '4. Consensus earnings estimates likely to be revised lower\n'
-                '5. Dividend sustainability concerns pressuring the stock'
+            what_would_change_mind=(
+                'If oil drops below $60 sustained, or if the Pioneer integration '
+                'runs into major cost overruns.'
             ),
-            risks=(
-                '1. Successful pipeline readout re-rating growth expectations\n'
-                '2. Cost restructuring exceeding targets\n'
-                '3. COVID resurgence boosting vaccine demand\n'
-                '4. Activist investor involvement driving strategic changes\n'
-                '5. Acquisition targets providing unexpected synergies'
-            ),
-            entry_price=31.50,
-            target_price=24.00,
-            horizon_months=6,
+            entry_price=104.57,
+            target_price=125.00,
+            horizon_months=12,
+            alert_threshold_pct=10.0,
             status='CLOSED',
-            created_at=now - timedelta(days=150),
-            closed_at=now - timedelta(days=40),
+            created_at=now - timedelta(days=120),
+            closed_at=now - timedelta(days=15),
         )
 
-        db.session.add_all([t1, t2, t3, t4, t5, t6])
+        # ---------------------------------------------------------------
+        # Thesis 5: AMZN — ACTIVE, price near flat (no alert)
+        # ---------------------------------------------------------------
+        t5 = Thesis(
+            company_id=companies['AMZN'].id,
+            why_buying=(
+                'AWS reacceleration is underappreciated. Retail margins are expanding '
+                'from fulfillment optimization and advertising is a high-margin growth '
+                'driver.'
+            ),
+            what_would_change_mind=(
+                'If AWS growth decelerates again below 12%, or if retail margins '
+                'compress from another round of heavy investment spending.'
+            ),
+            entry_price=178.25,
+            target_price=210.00,
+            horizon_months=12,
+            alert_threshold_pct=10.0,
+            status='ACTIVE',
+            created_at=now - timedelta(days=30),
+        )
+
+        db.session.add_all([t1, t2, t3, t4, t5])
         db.session.flush()
 
         # ---------------------------------------------------------------
-        # Thesis Updates
+        # Price Snapshots
         # ---------------------------------------------------------------
-        updates = [
-            ThesisUpdate(
-                thesis_id=t1.id,
-                update_text=(
-                    'Q4 data center revenue came in above high end of guidance range. '
-                    'Management commentary on Blackwell demand pipeline reinforces the '
-                    'thesis. Maintaining position with increased conviction.'
-                ),
-                created_at=now - timedelta(days=20),
-            ),
-            ThesisUpdate(
-                thesis_id=t3.id,
-                update_text=(
-                    'Pioneer integration proceeding ahead of schedule. Permian production '
-                    'costs tracking below initial estimates. WTI holding above $75 supports '
-                    'free cash flow generation. Position unchanged.'
-                ),
-                created_at=now - timedelta(days=35),
-            ),
-            ThesisUpdate(
-                thesis_id=t5.id,
-                update_text=(
-                    'Zepbound prescription volumes accelerating as supply improves. '
-                    'New manufacturing facility on track for mid-year completion. '
-                    'Maintaining thesis with original target.'
-                ),
-                created_at=now - timedelta(days=15),
-            ),
-            ThesisUpdate(
-                thesis_id=t2.id,
-                update_text=(
-                    'Q1 delivery numbers missed consensus estimates. Inventory build '
-                    'continues in key markets. Maintaining short position. Monitoring '
-                    'FSD regulatory developments as primary risk to thesis.'
-                ),
-                created_at=now - timedelta(days=10),
-            ),
-        ]
-        db.session.add_all(updates)
+        all_theses = [t1, t2, t3, t4, t5]
 
-        # ---------------------------------------------------------------
-        # Price Snapshots (simulate historical data)
-        # ---------------------------------------------------------------
-        all_theses = [t1, t2, t3, t4, t5, t6]
+        # Define price trajectories:
+        # t1 (NVDA): drifts UP from 875 to ~920
+        # t2 (TSLA): drifts DOWN from 175 to ~148 (triggers alert)
+        # t3 (AAPL): drifts DOWN from 189 to ~168 (triggers alert)
+        # t4 (XOM): drifts DOWN from 104 to ~89, then closed
+        # t5 (AMZN): stays roughly flat ~178
+
+        drift_map = {
+            t1.id: 0.0015,    # gentle upward
+            t2.id: -0.003,    # downward past threshold
+            t3.id: -0.0028,   # downward past threshold
+            t4.id: -0.002,    # moderate decline before closing
+            t5.id: 0.0002,    # near flat
+        }
+
         for thesis in all_theses:
             start_date = thesis.created_at
             end_date = thesis.closed_at or now
             days = (end_date - start_date).days
+            daily_drift = drift_map[thesis.id]
 
             price = thesis.entry_price
-            # Determine drift direction
-            if thesis.status == 'CLOSED' and thesis.target_price:
-                # Move toward target for closed theses
-                total_move = thesis.target_price - thesis.entry_price
-                daily_drift = total_move / max(days, 1) * 0.6
-            else:
-                # Slight random drift for active theses
-                daily_drift = price * 0.0003 * (1 if thesis.position_type == 'LONG' else -1)
-
             interval = max(1, days // 30)  # ~30 data points
             for d in range(0, days + 1, max(interval, 1)):
                 date = start_date + timedelta(days=d)
-                noise = random.gauss(0, price * 0.012)
-                price = price + daily_drift * interval + noise
-                price = max(price, 1.0)  # floor
+                noise = random.gauss(0, price * 0.008)
+                price = price * (1 + daily_drift * interval) + noise
+                price = max(price, 1.0)
                 snap = PriceSnapshot(
                     thesis_id=thesis.id,
                     price=round(price, 2),
@@ -359,12 +187,98 @@ def seed():
                 )
                 db.session.add(snap)
 
+        db.session.flush()
+
+        # ---------------------------------------------------------------
+        # Conviction Logs
+        # ---------------------------------------------------------------
+
+        # t1 (NVDA): one reaffirmation after earnings
+        log1 = ConvictionLog(
+            thesis_id=t1.id,
+            log_type='reaffirmation',
+            note=(
+                'Q4 data center revenue beat expectations. Blackwell demand pipeline '
+                'looks strong. Thesis intact, holding.'
+            ),
+            created_at=now - timedelta(days=20),
+        )
+
+        # t4 (XOM): alert triggered, then conviction changed
+        log2 = ConvictionLog(
+            thesis_id=t4.id,
+            log_type='conviction_changed',
+            note=(
+                'Oil dropped below $65 and OPEC signaled willingness to increase '
+                'production. Pioneer integration costs are running higher than '
+                'expected. The macro setup I was counting on has deteriorated. '
+                'Closing this position.'
+            ),
+            created_at=now - timedelta(days=15),
+        )
+
+        # t2 (TSLA): a past reaffirmation before the current drop
+        log3 = ConvictionLog(
+            thesis_id=t2.id,
+            log_type='reaffirmation',
+            note=(
+                'FSD v13 demo looks promising. Energy storage bookings up 40% QoQ. '
+                'Still believe in the platform thesis despite price weakness.'
+            ),
+            created_at=now - timedelta(days=30),
+        )
+
+        db.session.add_all([log1, log2, log3])
+
+        # ---------------------------------------------------------------
+        # Alerts (for theses that have dropped past threshold)
+        # ---------------------------------------------------------------
+
+        # t2 (TSLA): unresolved alert — price dropped ~15%
+        tsla_latest = PriceSnapshot.query.filter_by(thesis_id=t2.id)\
+            .order_by(PriceSnapshot.captured_at.desc()).first()
+        tsla_drop = (t2.entry_price - tsla_latest.price) / t2.entry_price * 100
+        alert1 = Alert(
+            thesis_id=t2.id,
+            trigger_price=tsla_latest.price,
+            drop_pct=round(tsla_drop, 2),
+            triggered_at=now - timedelta(days=3),
+            resolved=False,
+        )
+
+        # t3 (AAPL): unresolved alert — price dropped ~11%
+        aapl_latest = PriceSnapshot.query.filter_by(thesis_id=t3.id)\
+            .order_by(PriceSnapshot.captured_at.desc()).first()
+        aapl_drop = (t3.entry_price - aapl_latest.price) / t3.entry_price * 100
+        alert2 = Alert(
+            thesis_id=t3.id,
+            trigger_price=aapl_latest.price,
+            drop_pct=round(aapl_drop, 2),
+            triggered_at=now - timedelta(days=1),
+            resolved=False,
+        )
+
+        # t4 (XOM): resolved alert (was resolved when conviction changed)
+        xom_latest = PriceSnapshot.query.filter_by(thesis_id=t4.id)\
+            .order_by(PriceSnapshot.captured_at.desc()).first()
+        xom_drop = (t4.entry_price - xom_latest.price) / t4.entry_price * 100
+        alert3 = Alert(
+            thesis_id=t4.id,
+            trigger_price=xom_latest.price,
+            drop_pct=round(xom_drop, 2),
+            triggered_at=now - timedelta(days=18),
+            resolved=True,
+            resolved_at=now - timedelta(days=15),
+        )
+
+        db.session.add_all([alert1, alert2, alert3])
         db.session.commit()
+
         print('Seed data created successfully.')
-        print(f'  Analysts: {User.query.count()}')
         print(f'  Companies: {Company.query.count()}')
         print(f'  Theses: {Thesis.query.count()}')
-        print(f'  Updates: {ThesisUpdate.query.count()}')
+        print(f'  Conviction Logs: {ConvictionLog.query.count()}')
+        print(f'  Alerts: {Alert.query.count()}')
         print(f'  Price Snapshots: {PriceSnapshot.query.count()}')
 
 

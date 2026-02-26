@@ -2,7 +2,7 @@ import json
 import random
 from datetime import datetime, timezone
 from flask import Flask, render_template, request, redirect, url_for, jsonify
-from models import db, User, Company, Thesis, ThesisUpdate, PriceSnapshot
+from models import db, Company, Thesis, ConvictionLog, Alert, PriceSnapshot
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///thesisflo.db'
@@ -31,42 +31,6 @@ def get_mock_price(ticker):
 
 
 # ---------------------------------------------------------------------------
-# Helper: compute track-record stats for an analyst
-# ---------------------------------------------------------------------------
-
-def compute_analyst_stats(analyst):
-    theses = analyst.theses
-    if not theses:
-        return {'avg_return': 0, 'win_rate': 0, 'active': 0, 'closed': 0, 'total': 0}
-
-    active = sum(1 for t in theses if t.status == 'ACTIVE')
-    closed = sum(1 for t in theses if t.status == 'CLOSED')
-    returns = []
-
-    for t in theses:
-        latest = PriceSnapshot.query.filter_by(thesis_id=t.id)\
-            .order_by(PriceSnapshot.captured_at.desc()).first()
-        if latest and t.entry_price:
-            if t.position_type == 'LONG':
-                ret = (latest.price - t.entry_price) / t.entry_price * 100
-            else:
-                ret = (t.entry_price - latest.price) / t.entry_price * 100
-            returns.append(ret)
-
-    avg_return = round(sum(returns) / len(returns), 2) if returns else 0
-    wins = sum(1 for r in returns if r > 0)
-    win_rate = round(wins / len(returns) * 100, 1) if returns else 0
-
-    return {
-        'avg_return': avg_return,
-        'win_rate': win_rate,
-        'active': active,
-        'closed': closed,
-        'total': len(theses),
-    }
-
-
-# ---------------------------------------------------------------------------
 # Helper: compute current return for a thesis
 # ---------------------------------------------------------------------------
 
@@ -74,23 +38,41 @@ def compute_thesis_return(thesis):
     latest = PriceSnapshot.query.filter_by(thesis_id=thesis.id)\
         .order_by(PriceSnapshot.captured_at.desc()).first()
     if not latest or not thesis.entry_price:
-        return {'current_price': thesis.entry_price, 'return_pct': 0, 'benchmark_return': 0}
+        return {'current_price': thesis.entry_price, 'return_pct': 0}
 
     current_price = latest.price
-    if thesis.position_type == 'LONG':
-        ret = (current_price - thesis.entry_price) / thesis.entry_price * 100
-    else:
-        ret = (thesis.entry_price - current_price) / thesis.entry_price * 100
-
-    # Simple benchmark simulation: S&P 500 ~10% annualized
-    days = (latest.captured_at - thesis.created_at).days or 1
-    benchmark_return = round(10.0 * days / 365, 2)
+    ret = (current_price - thesis.entry_price) / thesis.entry_price * 100
 
     return {
         'current_price': round(current_price, 2),
         'return_pct': round(ret, 2),
-        'benchmark_return': benchmark_return,
     }
+
+
+# ---------------------------------------------------------------------------
+# Helper: check active theses and create alerts when price drops
+# ---------------------------------------------------------------------------
+
+def check_and_create_alerts():
+    active_theses = Thesis.query.filter_by(status='ACTIVE').all()
+    for thesis in active_theses:
+        latest = PriceSnapshot.query.filter_by(thesis_id=thesis.id)\
+            .order_by(PriceSnapshot.captured_at.desc()).first()
+        if not latest:
+            continue
+
+        drop_pct = (thesis.entry_price - latest.price) / thesis.entry_price * 100
+        if drop_pct >= thesis.alert_threshold_pct:
+            # Only create alert if no unresolved alert exists for this thesis
+            existing = Alert.query.filter_by(thesis_id=thesis.id, resolved=False).first()
+            if not existing:
+                alert = Alert(
+                    thesis_id=thesis.id,
+                    trigger_price=latest.price,
+                    drop_pct=round(drop_pct, 2),
+                )
+                db.session.add(alert)
+    db.session.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -99,28 +81,73 @@ def compute_thesis_return(thesis):
 
 @app.route('/')
 def index():
-    analysts = User.query.order_by(User.name).all()
-    analyst_data = []
-    for a in analysts:
-        stats = compute_analyst_stats(a)
-        analyst_data.append({'analyst': a, 'stats': stats})
-    recent_theses = Thesis.query.order_by(Thesis.created_at.desc()).limit(6).all()
-    return render_template('index.html', analyst_data=analyst_data,
-                           recent_theses=recent_theses)
-
-
-@app.route('/analyst/<int:id>')
-def analyst_profile(id):
-    analyst = User.query.get_or_404(id)
-    stats = compute_analyst_stats(analyst)
-    theses = Thesis.query.filter_by(user_id=id)\
+    check_and_create_alerts()
+    unresolved_alerts = Alert.query.filter_by(resolved=False)\
+        .order_by(Alert.triggered_at.desc()).all()
+    active_theses = Thesis.query.filter_by(status='ACTIVE')\
         .order_by(Thesis.created_at.desc()).all()
     thesis_data = []
-    for t in theses:
+    for t in active_theses:
         perf = compute_thesis_return(t)
         thesis_data.append({'thesis': t, 'perf': perf})
-    return render_template('analyst.html', analyst=analyst, stats=stats,
+    return render_template('index.html', alerts=unresolved_alerts,
                            thesis_data=thesis_data)
+
+
+@app.route('/alerts')
+def alerts():
+    unresolved = Alert.query.filter_by(resolved=False)\
+        .order_by(Alert.triggered_at.desc()).all()
+    return render_template('alerts.html', alerts=unresolved)
+
+
+@app.route('/alert/<int:id>')
+def alert_detail(id):
+    alert = Alert.query.get_or_404(id)
+    thesis = alert.thesis
+    perf = compute_thesis_return(thesis)
+    return render_template('alert_detail.html', alert=alert, thesis=thesis,
+                           perf=perf)
+
+
+@app.route('/thesis/<int:id>/resolve', methods=['POST'])
+def resolve_thesis(id):
+    thesis = Thesis.query.get_or_404(id)
+    action = request.form.get('action', '')
+    note = request.form.get('note', '').strip()
+
+    if action == 'reaffirm':
+        log = ConvictionLog(
+            thesis_id=thesis.id,
+            log_type='reaffirmation',
+            note=note or 'Still believe in this thesis.',
+        )
+        db.session.add(log)
+        # Resolve any unresolved alerts for this thesis
+        unresolved = Alert.query.filter_by(thesis_id=thesis.id, resolved=False).all()
+        for alert in unresolved:
+            alert.resolved = True
+            alert.resolved_at = datetime.now(timezone.utc)
+
+    elif action == 'changed':
+        if not note:
+            note = 'Conviction has changed.'
+        log = ConvictionLog(
+            thesis_id=thesis.id,
+            log_type='conviction_changed',
+            note=note,
+        )
+        db.session.add(log)
+        thesis.status = 'CLOSED'
+        thesis.closed_at = datetime.now(timezone.utc)
+        # Resolve any unresolved alerts for this thesis
+        unresolved = Alert.query.filter_by(thesis_id=thesis.id, resolved=False).all()
+        for alert in unresolved:
+            alert.resolved = True
+            alert.resolved_at = datetime.now(timezone.utc)
+
+    db.session.commit()
+    return redirect(url_for('thesis_detail', id=thesis.id))
 
 
 @app.route('/thesis/<int:id>')
@@ -137,17 +164,24 @@ def thesis_detail(id):
                            chart_data=chart_data)
 
 
-@app.route('/publish', methods=['GET'])
-def publish_form():
-    analyst_id = request.args.get('analyst_id', type=int)
-    analysts = User.query.order_by(User.name).all()
+@app.route('/journal')
+def journal():
+    theses = Thesis.query.order_by(Thesis.created_at.desc()).all()
+    thesis_data = []
+    for t in theses:
+        perf = compute_thesis_return(t)
+        thesis_data.append({'thesis': t, 'perf': perf})
+    return render_template('journal.html', thesis_data=thesis_data)
+
+
+@app.route('/new', methods=['GET'])
+def journal_entry_form():
     companies = Company.query.order_by(Company.ticker).all()
-    return render_template('publish.html', analysts=analysts,
-                           companies=companies, selected_analyst_id=analyst_id)
+    return render_template('publish.html', companies=companies)
 
 
-@app.route('/publish', methods=['POST'])
-def publish_thesis():
+@app.route('/new', methods=['POST'])
+def journal_entry_submit():
     ticker = request.form['ticker'].strip().upper()
     company = Company.query.filter_by(ticker=ticker).first()
     if not company:
@@ -159,17 +193,17 @@ def publish_thesis():
     target_price = request.form.get('target_price', '').strip()
     target_price = float(target_price) if target_price else None
 
+    threshold = request.form.get('alert_threshold_pct', '10').strip()
+    threshold = float(threshold) if threshold else 10.0
+
     thesis = Thesis(
-        user_id=int(request.form['analyst_id']),
         company_id=company.id,
-        position_type=request.form['position_type'],
-        title=request.form['title'].strip(),
-        thesis_summary=request.form['thesis_summary'].strip(),
-        key_drivers=request.form['key_drivers'].strip(),
-        risks=request.form['risks'].strip(),
+        why_buying=request.form['why_buying'].strip(),
+        what_would_change_mind=request.form['what_would_change_mind'].strip(),
         entry_price=entry_price,
         target_price=target_price,
         horizon_months=int(request.form['horizon_months']),
+        alert_threshold_pct=threshold,
     )
     db.session.add(thesis)
     db.session.flush()
@@ -179,47 +213,6 @@ def publish_thesis():
     db.session.add(snapshot)
     db.session.commit()
 
-    return redirect(url_for('thesis_projection', id=thesis.id))
-
-
-@app.route('/thesis/<int:id>/projection')
-def thesis_projection(id):
-    thesis = Thesis.query.get_or_404(id)
-    projected_return = None
-    projected_alpha = None
-
-    if thesis.target_price and thesis.entry_price:
-        if thesis.position_type == 'LONG':
-            projected_return = round(
-                (thesis.target_price - thesis.entry_price) / thesis.entry_price * 100, 2)
-        else:
-            projected_return = round(
-                (thesis.entry_price - thesis.target_price) / thesis.entry_price * 100, 2)
-
-        # Annualized benchmark assumption: ~10% per year
-        benchmark_projected = round(10.0 * thesis.horizon_months / 12, 2)
-        projected_alpha = round(projected_return - benchmark_projected, 2)
-
-    return render_template('projection.html', thesis=thesis,
-                           projected_return=projected_return,
-                           projected_alpha=projected_alpha)
-
-
-@app.route('/thesis/<int:id>/update', methods=['GET'])
-def update_form(id):
-    thesis = Thesis.query.get_or_404(id)
-    return render_template('update_thesis.html', thesis=thesis)
-
-
-@app.route('/thesis/<int:id>/update', methods=['POST'])
-def submit_update(id):
-    thesis = Thesis.query.get_or_404(id)
-    update = ThesisUpdate(
-        thesis_id=thesis.id,
-        update_text=request.form['update_text'].strip(),
-    )
-    db.session.add(update)
-    db.session.commit()
     return redirect(url_for('thesis_detail', id=thesis.id))
 
 
